@@ -76,6 +76,7 @@ class Order(models.Model):
     tax = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     service_charge = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    takeaway_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     total = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     idempotency_key = models.CharField(max_length=64, unique=True, null=True, blank=True)
 
@@ -113,6 +114,10 @@ class OrderItem(models.Model):
     name = models.CharField(max_length=200)
     price = models.DecimalField(max_digits=10, decimal_places=2)
     quantity = models.PositiveIntegerField(default=1)
+    # Per-unit takeaway/packaging charge copied from the category when the
+    # line is created (so later fee edits never change an existing bill).
+    # Only billed when the ticket is TAKEAWAY or DELIVERY.
+    takeaway_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     special_instructions = models.TextField(blank=True, null=True)
     selected_addons = models.JSONField(default=list, blank=True)
     round_number = models.PositiveIntegerField(default=1)

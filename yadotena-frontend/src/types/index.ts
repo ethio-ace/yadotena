@@ -67,6 +67,8 @@ export interface MenuCategory {
   icon: string;
   description?: string;
   sortOrder?: number;
+  /** Packaging fee per item on takeaway/delivery orders (ETB). */
+  takeawayFee?: number | string;
 }
 
 export interface MenuItem {
@@ -137,6 +139,8 @@ export interface Order {
   tax?: number;
   serviceCharge?: number;
   deliveryFee?: number;
+  /** Sum of per-item category packaging fees; only on TAKEAWAY and DELIVERY. */
+  takeawayFee?: number;
   total: number;
   /** Sum of PAID payment records (server-computed). */
   amountPaid?: number;

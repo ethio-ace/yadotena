@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, type ChangeEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/services/api";
-import { OrderType, MenuItem, OrderItem, Order, AddonItem, MenuItemAddon, Table } from "@/types";
+import { OrderType, MenuItem, OrderItem, Order, AddonItem, MenuItemAddon, Table, MenuCategory } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -222,14 +222,17 @@ export function FullPageMenuPOS({
   const { data: settings } = useQuery({ queryKey: ["settings"], queryFn: api.settings.get, staleTime: 60_000 });
   const vatPercent = Number(settings?.vatPercent ?? 0);
   const servicePercent = Number(settings?.serviceChargePercent ?? 10);
-  const { subtotal, tax, serviceCharge, deliveryFee, total } = estimateOrderTotals(
-    orderItems,
+  const feeByCategory = new Map(dbCategories.map((c: MenuCategory) => [c.id, Number(c.takeawayFee ?? 0)]));
+  const feeByItem = new Map((menu ?? []).map((m: MenuItem) => [m.id, feeByCategory.get(m.categoryId || "") ?? 0]));
+  const { subtotal, tax, serviceCharge, deliveryFee, takeawayFee, total } = estimateOrderTotals(
+    orderItems.map((i) => ({ ...i, takeawayFee: feeByItem.get(i.menuItemId) ?? 0 })),
     activeOrderType,
     {
       vatPercent,
       serviceChargePercent: servicePercent,
       deliveryFee: Number(settings?.deliveryFee ?? 100),
       includeDeliveryFee: activeOrderType === "DELIVERY" && !existingOrder,
+      includeTakeawayFee: activeOrderType !== "DINE_IN",
     }
   );
 
@@ -423,6 +426,12 @@ export function FullPageMenuPOS({
             <div className="flex justify-between text-muted-foreground">
               <span>Delivery Fee</span>
               <span>{formatETB(deliveryFee)}</span>
+            </div>
+          )}
+          {takeawayFee > 0 && (
+            <div className="flex justify-between text-muted-foreground">
+              <span>Takeaway Fee</span>
+              <span>{formatETB(takeawayFee)}</span>
             </div>
           )}
           <div className="flex justify-between text-lg font-black pt-2 border-t mt-2">

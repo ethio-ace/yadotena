@@ -270,6 +270,7 @@ def validate_items_payload(items_data: list):
                 for addon in addons
             ],
             'unit_price': _money(menu_item.price + addon_total),
+            'takeaway_fee': _money(menu_item.category.takeaway_fee if menu_item.category else 0),
         })
 
     if unavailable:
@@ -285,9 +286,14 @@ def recalculate_order_totals(order: Order):
     settings = get_restaurant_settings()
     subtotal = Decimal('0.00')
 
+    takeaway_fee = Decimal('0.00')
+    packed = order.type in (OrderType.TAKEAWAY, OrderType.DELIVERY)
+
     # Cancelled lines (kitchen-cancelled or a rejected guest round) are not billed.
     for item in order.items.exclude(status=ItemStatus.CANCELLED):
         subtotal += _money(item.price) * item.quantity
+        if packed:
+            takeaway_fee += _money(item.takeaway_fee) * item.quantity
 
     tax = Decimal('0.00')
     service_charge = Decimal('0.00')
@@ -306,10 +312,11 @@ def recalculate_order_totals(order: Order):
     order.tax = tax
     order.service_charge = service_charge
     order.delivery_fee = delivery_fee
-    order.total = _money(subtotal + tax + service_charge + delivery_fee)
+    order.takeaway_fee = takeaway_fee
+    order.total = _money(subtotal + tax + service_charge + delivery_fee + takeaway_fee)
     order.save(
         update_fields=[
-            'subtotal', 'tax', 'service_charge', 'delivery_fee', 'total', 'updated_at'
+            'subtotal', 'tax', 'service_charge', 'delivery_fee', 'takeaway_fee', 'total', 'updated_at'
         ]
     )
     return order
@@ -415,6 +422,7 @@ def _create_order_items(order: Order, validated_items: list, round_number: int =
             menu_item=item_data['menu_item'],
             name=item_data['menu_item'].name,
             price=item_data['unit_price'],
+            takeaway_fee=item_data.get('takeaway_fee', Decimal('0.00')),
             quantity=item_data['quantity'],
             special_instructions=item_data['special_instructions'],
             selected_addons=item_data['selected_addons'],

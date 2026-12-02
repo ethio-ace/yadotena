@@ -31,11 +31,12 @@ class OrderItemSerializer(serializers.ModelSerializer):
     completedAt = serializers.DateTimeField(source='completed_at', read_only=True)
     cancelReason = serializers.CharField(source='cancel_reason', read_only=True)
     cancelledAt = serializers.DateTimeField(source='cancelled_at', read_only=True)
+    takeawayFee = serializers.DecimalField(source='takeaway_fee', max_digits=10, decimal_places=2, read_only=True)
 
     class Meta:
         model = OrderItem
         fields = [
-            'id', 'menuItemId', 'name', 'price', 'quantity',
+            'id', 'menuItemId', 'name', 'price', 'quantity', 'takeawayFee',
             'specialInstructions', 'selectedAddons', 'roundNumber',
             'status', 'startedAt', 'completedAt', 'cancelReason', 'cancelledAt',
         ]
@@ -78,19 +79,20 @@ class OrderSerializer(serializers.ModelSerializer):
     tax = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     serviceCharge = serializers.DecimalField(source='service_charge', max_digits=10, decimal_places=2, read_only=True)
     deliveryFee = serializers.DecimalField(source='delivery_fee', max_digits=10, decimal_places=2, read_only=True)
+    takeawayFee = serializers.DecimalField(source='takeaway_fee', max_digits=10, decimal_places=2, read_only=True)
     idempotencyKey = serializers.CharField(source='idempotency_key', required=False, allow_null=True, allow_blank=True, write_only=True)
 
     class Meta:
         model = Order
         fields = [
             'id', 'type', 'status', 'paymentStatus', 'items', 'payments', 'itemsInput',
-            'subtotal', 'tax', 'serviceCharge', 'deliveryFee', 'total', 'amountPaid', 'balanceDue',
+            'subtotal', 'tax', 'serviceCharge', 'deliveryFee', 'takeawayFee', 'total', 'amountPaid', 'balanceDue',
             'createdAt', 'updatedAt', 'tableId', 'tableName',
             'customerName', 'customerPhone', 'deliveryAddress', 'paymentPreference', 'notes', 'idempotencyKey',
             'dailyNumber', 'businessDate', 'createdById', 'createdByName',
             'cancelReason', 'cancelledByName', 'cancelledAt', 'mergedInto',
         ]
-        read_only_fields = ['id', 'status', 'subtotal', 'tax', 'service_charge', 'delivery_fee', 'total']
+        read_only_fields = ['id', 'status', 'subtotal', 'tax', 'service_charge', 'delivery_fee', 'takeaway_fee', 'total']
 
     # Contact details and staff accountability data are staff-only.
     PRIVATE_FIELDS = ('customerPhone', 'deliveryAddress', 'createdById', 'createdByName',

@@ -295,6 +295,18 @@ export function OrderDetailsModal({
                 <span>{formatETB(order.serviceCharge)}</span>
               </div>
             )}
+            {order.deliveryFee !== undefined && order.deliveryFee > 0 && (
+              <div className="flex justify-between text-muted-foreground text-xs">
+                <span>Delivery fee</span>
+                <span>{formatETB(order.deliveryFee)}</span>
+              </div>
+            )}
+            {order.takeawayFee !== undefined && order.takeawayFee > 0 && (
+              <div className="flex justify-between text-muted-foreground text-xs">
+                <span>Takeaway fee</span>
+                <span>{formatETB(order.takeawayFee)}</span>
+              </div>
+            )}
             <div className="flex justify-between items-center pt-2 border-t font-black text-base">
               <span>Total Amount</span>
               <span className="text-lg text-emerald-600 dark:text-emerald-400">{formatETB(order.total)}</span>

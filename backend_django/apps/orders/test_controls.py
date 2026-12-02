@@ -211,6 +211,33 @@ class SettingsTests(ControlBase):
         self.assertEqual(res.data['deliveryFee'], Decimal('70.00'))
         self.assertEqual(res.data['tax'], Decimal('0.00'))
 
+    def test_takeaway_fee_per_category_on_takeaway_and_delivery(self):
+        from apps.menu.models import MenuCategory, MenuItem
+        RestaurantSetting.objects.update_or_create(id=1, defaults={'delivery_fee': Decimal('70.00')})
+        self.category.takeaway_fee = Decimal('10.00')
+        self.category.save()
+        food = MenuItem.objects.create(name='Firfir', price='120.00',
+                                       category=MenuCategory.objects.create(name='Food', takeaway_fee='20.00'))
+        lines = [{'menuItemId': self.item.id, 'quantity': 2}, {'menuItemId': food.id, 'quantity': 1}]
+
+        res = self.place_order(type='TAKEAWAY', items=lines)
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['takeawayFee'], Decimal('40.00'))  # 2 x 10 + 1 x 20
+        self.assertEqual(res.data['total'], Decimal('260.00'))       # 220 food + 40
+
+        res = self.place_order(type='DELIVERY', deliveryAddress='Bole', items=lines)
+        self.assertEqual(res.data['takeawayFee'], Decimal('40.00'))
+        self.assertEqual(res.data['total'], Decimal('330.00'))       # 220 + 40 + 70 delivery
+
+        dine = self.place_order(type='DINE_IN', tableId='t1', items=lines)
+        self.assertEqual(dine.data['takeawayFee'], Decimal('0.00'))
+
+        # Changing the category fee later never changes an existing bill.
+        self.category.takeaway_fee = Decimal('99.00')
+        self.category.save()
+        from apps.orders.services import recalculate_order_totals
+        self.assertEqual(recalculate_order_totals(self.order(res.data['id'])).takeaway_fee, Decimal('40.00'))
+
     def test_guest_order_needs_qr_key_when_enforced(self):
         RestaurantSetting.objects.update_or_create(id=1, defaults={'require_table_qr_key': True})
         bad = self.place_order(as_user=None, type='DINE_IN', tableId='t1')

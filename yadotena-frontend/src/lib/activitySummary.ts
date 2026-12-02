@@ -102,6 +102,7 @@ const ORDER_FIELDS: { key: string; label: string; money?: boolean; token?: boole
   { key: "tax", label: "Tax", money: true },
   { key: "serviceCharge", label: "Service charge", money: true },
   { key: "deliveryFee", label: "Delivery fee", money: true },
+  { key: "takeawayFee", label: "Takeaway fee", money: true },
   { key: "discount", label: "Discount", money: true },
   { key: "tableId", label: "Table" },
   { key: "customerName", label: "Customer" },

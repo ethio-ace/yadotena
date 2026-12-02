@@ -107,10 +107,12 @@ class AddonSerializer(serializers.ModelSerializer):
 
 class MenuCategorySerializer(serializers.ModelSerializer):
     sortOrder = serializers.IntegerField(source='sort_order', required=False)
+    takeawayFee = serializers.DecimalField(source='takeaway_fee', max_digits=10, decimal_places=2,
+                                           min_value=0, required=False)
 
     class Meta:
         model = MenuCategory
-        fields = ['id', 'name', 'icon', 'description', 'sortOrder', 'is_active']
+        fields = ['id', 'name', 'icon', 'description', 'sortOrder', 'takeawayFee', 'is_active']
 
 class MenuItemSerializer(serializers.ModelSerializer):
     customAddons = MenuItemAddonSerializer(source='custom_addons', many=True, read_only=True)

@@ -19,6 +19,9 @@ class MenuCategory(models.Model):
     icon = models.CharField(max_length=10, default="🍽️")
     description = models.TextField(blank=True, default="")
     sort_order = models.IntegerField(default=0)
+    # Packaging charge per item of this category on takeaway and delivery
+    # orders (e.g. cup 10, food box 20). 0 = none.
+    takeaway_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -1,11 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useCustomerDineIn } from "@/contexts/CustomerDineInContext";
 import { formatETB } from "@/lib/currency";
 import { api } from "@/services/api";
-import { Order, PaymentPreference } from "@/types";
+import { MenuCategory, Order, PaymentPreference } from "@/types";
 import { cn } from "@/lib/utils";
 import { X, Plus, Minus, AlertCircle, Loader2, CheckCircle2, ChevronRight, Utensils, Bike, Banknote, Landmark, Clock } from "lucide-react";
 
@@ -34,7 +35,15 @@ export function CustomerDineInCart() {
   const phoneDigits = deliveryDetails.phone.replace(/\D/g, "");
   const deliveryFormOk =
     deliveryDetails.name.trim().length >= 2 && phoneDigits.length >= 9 && deliveryDetails.address.trim().length >= 5;
-  const orderTotal = isDelivery ? subtotal + deliveryFee : subtotal;
+  // Delivery = food + per-item packaging (category takeaway fee) + delivery fee.
+  const { data: categories = [] } = useQuery<MenuCategory[]>({ queryKey: ["categories"], queryFn: api.categories.getAll });
+  const packagingFee = isDelivery
+    ? cart.reduce((sum, c) => {
+        const cat = categories.find((k) => k.id === c.menuItem.categoryId);
+        return sum + Number(cat?.takeawayFee ?? 0) * c.quantity;
+      }, 0)
+    : 0;
+  const orderTotal = isDelivery ? subtotal + packagingFee + deliveryFee : subtotal;
 
   const [customerName, setCustomerName] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -363,6 +372,9 @@ export function CustomerDineInCart() {
                     {isDelivery && (
                       <div className="space-y-0.5 text-sm text-muted-foreground">
                         <div className="flex justify-between"><span>Items</span><span className="tabular-nums">{formatETB(subtotal)}</span></div>
+                        {packagingFee > 0 && (
+                          <div className="flex justify-between"><span>Packaging</span><span className="tabular-nums">{formatETB(packagingFee)}</span></div>
+                        )}
                         <div className="flex justify-between"><span>Delivery fee</span><span className="tabular-nums">{formatETB(deliveryFee)}</span></div>
                       </div>
                     )}

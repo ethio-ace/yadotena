@@ -10,6 +10,7 @@ import { useState, useEffect } from "react";
 import { CheckCircle2, ShieldCheck, Wifi, Lock, Store, AlertTriangle } from "lucide-react";
 import { api } from "@/services/api";
 import { PaymentMethodsManager } from "@/components/owner/PaymentMethodsManager";
+import { TakeawayFeesManager } from "@/components/dashboard/TakeawayFeesManager";
 
 const SettingsSchema = Yup.object().shape({
   restaurantName: Yup.string().required("Restaurant name is required"),
@@ -314,6 +315,19 @@ Couldn’t load store settings. Check your connection and refresh to try again.
         </CardFooter>
       </Card>
       </form>
+
+      <Card className="rounded-3xl shadow-sm">
+        <CardHeader>
+          <CardTitle className="text-xl">Takeaway fees by category</CardTitle>
+          <CardDescription>
+            Packaging charge per item, added to takeaway and delivery orders (e.g. 2 coffees × 10 ETB = 20 ETB).
+            A delivery bill is food + takeaway fees + the delivery fee. 0 = no charge.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <TakeawayFeesManager />
+        </CardContent>
+      </Card>
 
       {/* Digital Payment Accounts — real DB rows, owner-only */}
       {isOwner ? (

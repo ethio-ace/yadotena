@@ -197,6 +197,18 @@ export function DigitalReceiptModal({
                   <span>{formatETB(order.serviceCharge)}</span>
                 </div>
               )}
+              {order.deliveryFee !== undefined && order.deliveryFee > 0 && (
+                <div className="flex justify-between text-muted-foreground text-[11px]">
+                  <span>Delivery fee</span>
+                  <span>{formatETB(order.deliveryFee)}</span>
+                </div>
+              )}
+              {order.takeawayFee !== undefined && order.takeawayFee > 0 && (
+                <div className="flex justify-between text-muted-foreground text-[11px]">
+                  <span>Takeaway fee</span>
+                  <span>{formatETB(order.takeawayFee)}</span>
+                </div>
+              )}
               <div className="flex justify-between items-center pt-2 font-black text-sm text-foreground">
                 <span>GRAND TOTAL</span>
                 <span className="text-base text-emerald-600 dark:text-emerald-400">

@@ -146,9 +146,9 @@ export function toOrderItemPayload(items: OrderItem[]) {
 
 /** Estimate totals for display — server recalculates authoritative amounts at submit time. */
 export function estimateOrderTotals(
-  items: Array<{ price: number; quantity: number }>,
+  items: Array<{ price: number; quantity: number; takeawayFee?: number }>,
   orderType: "DINE_IN" | "TAKEAWAY" | "DELIVERY",
-  options?: { vatPercent?: number; serviceChargePercent?: number; deliveryFee?: number; includeDeliveryFee?: boolean }
+  options?: { vatPercent?: number; serviceChargePercent?: number; deliveryFee?: number; includeDeliveryFee?: boolean; includeTakeawayFee?: boolean }
 ) {
   // Pass the restaurant settings; the defaults mirror the backend's (VAT 0 =
   // not VAT-registered).
@@ -160,7 +160,11 @@ export function estimateOrderTotals(
   const deliveryFee = orderType === "DELIVERY" && options?.includeDeliveryFee !== false && subtotal > 0
     ? (options?.deliveryFee ?? 100)
     : 0;
-  const total = subtotal + tax + serviceCharge + deliveryFee;
+  // Per-item packaging fee from the dish's category (takeaway and delivery).
+  const takeawayFee = orderType !== "DINE_IN" && options?.includeTakeawayFee !== false
+    ? items.reduce((sum, item) => sum + (item.takeawayFee ?? 0) * item.quantity, 0)
+    : 0;
+  const total = subtotal + tax + serviceCharge + deliveryFee + takeawayFee;
 
-  return { subtotal, tax, serviceCharge, deliveryFee, total };
+  return { subtotal, tax, serviceCharge, deliveryFee, takeawayFee, total };
 }

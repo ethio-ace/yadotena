@@ -238,6 +238,19 @@ class SettingsTests(ControlBase):
         from apps.orders.services import recalculate_order_totals
         self.assertEqual(recalculate_order_totals(self.order(res.data['id'])).takeaway_fee, Decimal('40.00'))
 
+    def test_takeaway_fee_charged_per_package_not_per_dish(self):
+        from apps.menu.models import MenuCategory, MenuItem
+        box = MenuCategory.objects.create(name='Food', takeaway_fee='20.00', items_per_package=2)
+        firfir = MenuItem.objects.create(name='Firfir', price='100.00', category=box)
+        tibs = MenuItem.objects.create(name='Tibs', price='150.00', category=box)
+        # 1 firfir + 2 tibs = 3 dishes -> 2 boxes (two dishes share a box).
+        res = self.place_order(type='TAKEAWAY', items=[{'menuItemId': firfir.id, 'quantity': 1},
+                                                       {'menuItemId': tibs.id, 'quantity': 2}])
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['takeawayFee'], Decimal('40.00'))
+        res = self.place_order(type='TAKEAWAY', items=[{'menuItemId': firfir.id, 'quantity': 2}])
+        self.assertEqual(res.data['takeawayFee'], Decimal('20.00'))
+
     def test_guest_order_needs_qr_key_when_enforced(self):
         RestaurantSetting.objects.update_or_create(id=1, defaults={'require_table_qr_key': True})
         bad = self.place_order(as_user=None, type='DINE_IN', tableId='t1')

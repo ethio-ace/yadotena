@@ -32,11 +32,13 @@ class OrderItemSerializer(serializers.ModelSerializer):
     cancelReason = serializers.CharField(source='cancel_reason', read_only=True)
     cancelledAt = serializers.DateTimeField(source='cancelled_at', read_only=True)
     takeawayFee = serializers.DecimalField(source='takeaway_fee', max_digits=10, decimal_places=2, read_only=True)
+    packageGroup = serializers.CharField(source='package_group', read_only=True)
+    packageCapacity = serializers.IntegerField(source='package_capacity', read_only=True)
 
     class Meta:
         model = OrderItem
         fields = [
-            'id', 'menuItemId', 'name', 'price', 'quantity', 'takeawayFee',
+            'id', 'menuItemId', 'name', 'price', 'quantity', 'takeawayFee', 'packageGroup', 'packageCapacity',
             'specialInstructions', 'selectedAddons', 'roundNumber',
             'status', 'startedAt', 'completedAt', 'cancelReason', 'cancelledAt',
         ]

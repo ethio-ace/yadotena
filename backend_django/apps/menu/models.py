@@ -22,6 +22,9 @@ class MenuCategory(models.Model):
     # Packaging charge per item of this category on takeaway and delivery
     # orders (e.g. cup 10, food box 20). 0 = none.
     takeaway_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    # How many dishes of this category fit in one package (e.g. 2 small
+    # dishes per box): the fee is charged per package, not per dish.
+    items_per_package = models.PositiveSmallIntegerField(default=1)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

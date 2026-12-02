@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatETB } from "@/lib/currency";
 import { findActiveOrderForTable } from "@/lib/tableUtils";
 import { ArrowLeft, Plus, Minus, Search, Utensils, ShoppingBag, Truck, CheckCircle2, Sparkles, X, Edit, ShoppingCart, AlertCircle } from "lucide-react";
-import { toOrderItemPayload, estimateOrderTotals, getApplicableAddonsForItem } from "@/lib/orderUtils";
+import { toOrderItemPayload, estimateOrderTotals, getApplicableAddonsForItem, packagingFeeFor } from "@/lib/orderUtils";
 import { orderTicketNumber } from "@/lib/kitchen";
 
 interface FullPageMenuPOSProps {
@@ -222,17 +222,19 @@ export function FullPageMenuPOS({
   const { data: settings } = useQuery({ queryKey: ["settings"], queryFn: api.settings.get, staleTime: 60_000 });
   const vatPercent = Number(settings?.vatPercent ?? 0);
   const servicePercent = Number(settings?.serviceChargePercent ?? 10);
-  const feeByCategory = new Map(dbCategories.map((c: MenuCategory) => [c.id, Number(c.takeawayFee ?? 0)]));
-  const feeByItem = new Map((menu ?? []).map((m: MenuItem) => [m.id, feeByCategory.get(m.categoryId || "") ?? 0]));
+  const categoryOfItem = new Map((menu ?? []).map((m: MenuItem) => [m.id, m.categoryId]));
   const { subtotal, tax, serviceCharge, deliveryFee, takeawayFee, total } = estimateOrderTotals(
-    orderItems.map((i) => ({ ...i, takeawayFee: feeByItem.get(i.menuItemId) ?? 0 })),
+    orderItems,
     activeOrderType,
     {
       vatPercent,
       serviceChargePercent: servicePercent,
       deliveryFee: Number(settings?.deliveryFee ?? 100),
       includeDeliveryFee: activeOrderType === "DELIVERY" && !existingOrder,
-      includeTakeawayFee: activeOrderType !== "DINE_IN",
+      takeawayFee: packagingFeeFor(
+        orderItems.map((i) => ({ categoryId: categoryOfItem.get(i.menuItemId), quantity: i.quantity })),
+        dbCategories as MenuCategory[]
+      ),
     }
   );
 

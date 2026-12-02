@@ -320,8 +320,9 @@ Couldn’t load store settings. Check your connection and refresh to try again.
         <CardHeader>
           <CardTitle className="text-xl">Takeaway fees by category</CardTitle>
           <CardDescription>
-            Packaging charge per item, added to takeaway and delivery orders (e.g. 2 coffees × 10 ETB = 20 ETB).
-            A delivery bill is food + takeaway fees + the delivery fee. 0 = no charge.
+            Packaging charge on takeaway and delivery orders. &ldquo;Per pack&rdquo; = how many dishes of that category
+            fit in one package — e.g. 20 ETB, 2 per pack: 3 dishes = 2 packs = 40 ETB. A delivery bill is
+            food + takeaway fees + the delivery fee. 0 ETB = no charge.
           </CardDescription>
         </CardHeader>
         <CardContent>

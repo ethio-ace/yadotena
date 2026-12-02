@@ -271,6 +271,8 @@ def validate_items_payload(items_data: list):
             ],
             'unit_price': _money(menu_item.price + addon_total),
             'takeaway_fee': _money(menu_item.category.takeaway_fee if menu_item.category else 0),
+            'package_group': menu_item.category_id or '',
+            'package_capacity': max(1, menu_item.category.items_per_package) if menu_item.category else 1,
         })
 
     if unavailable:
@@ -286,14 +288,20 @@ def recalculate_order_totals(order: Order):
     settings = get_restaurant_settings()
     subtotal = Decimal('0.00')
 
-    takeaway_fee = Decimal('0.00')
     packed = order.type in (OrderType.TAKEAWAY, OrderType.DELIVERY)
+    # (group, capacity, fee) -> dishes; each group pays per package needed.
+    packages: dict = {}
 
     # Cancelled lines (kitchen-cancelled or a rejected guest round) are not billed.
     for item in order.items.exclude(status=ItemStatus.CANCELLED):
         subtotal += _money(item.price) * item.quantity
-        if packed:
-            takeaway_fee += _money(item.takeaway_fee) * item.quantity
+        if packed and item.takeaway_fee > 0:
+            key = (item.package_group or item.id, max(1, item.package_capacity), _money(item.takeaway_fee))
+            packages[key] = packages.get(key, 0) + item.quantity
+
+    takeaway_fee = Decimal('0.00')
+    for (_, capacity, fee), dishes in packages.items():
+        takeaway_fee += fee * (-(-dishes // capacity))  # ceil(dishes / capacity)
 
     tax = Decimal('0.00')
     service_charge = Decimal('0.00')
@@ -423,6 +431,8 @@ def _create_order_items(order: Order, validated_items: list, round_number: int =
             name=item_data['menu_item'].name,
             price=item_data['unit_price'],
             takeaway_fee=item_data.get('takeaway_fee', Decimal('0.00')),
+            package_group=item_data.get('package_group', ''),
+            package_capacity=item_data.get('package_capacity', 1),
             quantity=item_data['quantity'],
             special_instructions=item_data['special_instructions'],
             selected_addons=item_data['selected_addons'],

@@ -118,6 +118,10 @@ class OrderItem(models.Model):
     # line is created (so later fee edits never change an existing bill).
     # Only billed when the ticket is TAKEAWAY or DELIVERY.
     takeaway_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    # Snapshot of the category's packaging rule: lines with the same group
+    # share packages, `package_capacity` dishes per package.
+    package_group = models.CharField(max_length=50, blank=True, default='')
+    package_capacity = models.PositiveSmallIntegerField(default=1)
     special_instructions = models.TextField(blank=True, null=True)
     selected_addons = models.JSONField(default=list, blank=True)
     round_number = models.PositiveIntegerField(default=1)

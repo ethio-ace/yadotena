@@ -144,11 +144,34 @@ export function toOrderItemPayload(items: OrderItem[]) {
   }));
 }
 
+/**
+ * Takeaway/packaging fee, mirroring the backend: dishes of one category share
+ * packages (`itemsPerPackage` each) and pay the category fee per package.
+ */
+export function packagingFeeFor(
+  lines: Array<{ categoryId?: string | null; quantity: number }>,
+  categories: Array<{ id: string; takeawayFee?: number | string; itemsPerPackage?: number }>
+): number {
+  const byCat = new Map(categories.map((c) => [c.id, c]));
+  const dishes = new Map<string, number>();
+  for (const l of lines) {
+    if (!l.categoryId) continue;
+    dishes.set(l.categoryId, (dishes.get(l.categoryId) ?? 0) + l.quantity);
+  }
+  let fee = 0;
+  for (const [catId, count] of dishes) {
+    const cat = byCat.get(catId);
+    const perPackage = Math.max(1, Number(cat?.itemsPerPackage ?? 1));
+    fee += Number(cat?.takeawayFee ?? 0) * Math.ceil(count / perPackage);
+  }
+  return fee;
+}
+
 /** Estimate totals for display — server recalculates authoritative amounts at submit time. */
 export function estimateOrderTotals(
-  items: Array<{ price: number; quantity: number; takeawayFee?: number }>,
+  items: Array<{ price: number; quantity: number }>,
   orderType: "DINE_IN" | "TAKEAWAY" | "DELIVERY",
-  options?: { vatPercent?: number; serviceChargePercent?: number; deliveryFee?: number; includeDeliveryFee?: boolean; includeTakeawayFee?: boolean }
+  options?: { vatPercent?: number; serviceChargePercent?: number; deliveryFee?: number; includeDeliveryFee?: boolean; takeawayFee?: number }
 ) {
   // Pass the restaurant settings; the defaults mirror the backend's (VAT 0 =
   // not VAT-registered).
@@ -160,10 +183,8 @@ export function estimateOrderTotals(
   const deliveryFee = orderType === "DELIVERY" && options?.includeDeliveryFee !== false && subtotal > 0
     ? (options?.deliveryFee ?? 100)
     : 0;
-  // Per-item packaging fee from the dish's category (takeaway and delivery).
-  const takeawayFee = orderType !== "DINE_IN" && options?.includeTakeawayFee !== false
-    ? items.reduce((sum, item) => sum + (item.takeawayFee ?? 0) * item.quantity, 0)
-    : 0;
+  // Packaging fee (see packagingFeeFor) — takeaway and delivery only.
+  const takeawayFee = orderType !== "DINE_IN" ? (options?.takeawayFee ?? 0) : 0;
   const total = subtotal + tax + serviceCharge + deliveryFee + takeawayFee;
 
   return { subtotal, tax, serviceCharge, deliveryFee, takeawayFee, total };

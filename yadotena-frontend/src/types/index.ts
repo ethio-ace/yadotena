@@ -69,6 +69,8 @@ export interface MenuCategory {
   sortOrder?: number;
   /** Packaging fee per item on takeaway/delivery orders (ETB). */
   takeawayFee?: number | string;
+  /** Dishes of this category that share one package (fee is per package). */
+  itemsPerPackage?: number;
 }
 
 export interface MenuItem {

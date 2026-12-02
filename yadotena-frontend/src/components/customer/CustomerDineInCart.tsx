@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useCustomerDineIn } from "@/contexts/CustomerDineInContext";
 import { formatETB } from "@/lib/currency";
+import { packagingFeeFor } from "@/lib/orderUtils";
 import { api } from "@/services/api";
 import { MenuCategory, Order, PaymentPreference } from "@/types";
 import { cn } from "@/lib/utils";
@@ -35,13 +36,10 @@ export function CustomerDineInCart() {
   const phoneDigits = deliveryDetails.phone.replace(/\D/g, "");
   const deliveryFormOk =
     deliveryDetails.name.trim().length >= 2 && phoneDigits.length >= 9 && deliveryDetails.address.trim().length >= 5;
-  // Delivery = food + per-item packaging (category takeaway fee) + delivery fee.
+  // Delivery = food + packaging (category takeaway fee per package) + delivery fee.
   const { data: categories = [] } = useQuery<MenuCategory[]>({ queryKey: ["categories"], queryFn: api.categories.getAll });
   const packagingFee = isDelivery
-    ? cart.reduce((sum, c) => {
-        const cat = categories.find((k) => k.id === c.menuItem.categoryId);
-        return sum + Number(cat?.takeawayFee ?? 0) * c.quantity;
-      }, 0)
+    ? packagingFeeFor(cart.map((c) => ({ categoryId: c.menuItem.categoryId, quantity: c.quantity })), categories)
     : 0;
   const orderTotal = isDelivery ? subtotal + packagingFee + deliveryFee : subtotal;
 

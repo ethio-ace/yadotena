@@ -10,7 +10,9 @@ import { api } from "@/services/api";
 import { MenuCategory, Order } from "@/types";
 import { PaymentAccountCard, type PaymentAccount } from "@/components/customer/PaymentAccountCard";
 import { cn } from "@/lib/utils";
-import { X, Plus, Minus, AlertCircle, Loader2, CheckCircle2, ChevronRight, Utensils, Bike, Clock, ImagePlus } from "lucide-react";
+import { X, Plus, Minus, AlertCircle, Loader2, CheckCircle2, ChevronRight, ChevronLeft, Utensils, Bike, Clock, ImagePlus, MapPin, Check } from "lucide-react";
+
+const STEP_TITLES = ["Dishes", "Your details", "Pay & place"] as const;
 
 /**
  * Guest cart: a bar at the bottom while browsing (never opens by itself),
@@ -71,12 +73,22 @@ export function CustomerDineInCart() {
   // One key per cart submission so a double tap / retry never double-orders.
   const idemKey = useRef<string | null>(null);
 
+  // Delivery checkout is three steps: 1 dishes · 2 your details · 3 pay & place.
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const curStep = !isDelivery || cart.length === 0 ? 1 : step;
+  const goTo = (next: 1 | 2 | 3) => {
+    setStep(next);
+    setErrorMsg(null);
+    scrollRef.current?.scrollTo({ top: 0 });
+  };
 
   const close = () => {
     if (isSubmitting) return;
     setIsCartOpen(false);
     setSentOrder(null);
     setErrorMsg(null);
+    setStep(1);
   };
 
   const submit = async () => {
@@ -128,6 +140,7 @@ export function CustomerDineInCart() {
       setDeliveryNote("");
       setPayRef("");
       pickProof(null);
+      setStep(1);
       setSentOrder(order);
     } catch (err: unknown) {
       // Field-level messages from the server (name / phone / address).
@@ -139,6 +152,8 @@ export function CustomerDineInCart() {
           if (v) fe[k] = Array.isArray(v) ? String(v[0]) : String(v);
         }
         setFieldErrors(fe);
+        // A problem with name / phone / address: take them back to step 2.
+        if (isDelivery && (fe.customerName || fe.customerPhone || fe.deliveryAddress)) setStep(2);
       }
       setErrorMsg(err instanceof Error && err.message ? err.message : "We couldn't send your order. Please try again or call a waiter.");
     } finally {
@@ -219,7 +234,7 @@ export function CustomerDineInCart() {
                     <h3 className="text-lg font-black leading-tight">{isDelivery ? "Your delivery order" : "Your order"}</h3>
                     {isDelivery ? (
                       <p className="text-sm font-bold text-violet-700 dark:text-violet-400 mt-0.5 flex items-center gap-1.5">
-                        <Bike className="h-4 w-4" /> Delivered to you
+                        <Bike className="h-4 w-4" /> Step {curStep} of 3 · {STEP_TITLES[curStep - 1]}
                       </p>
                     ) : (
                       <button
@@ -236,8 +251,37 @@ export function CustomerDineInCart() {
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto px-5 space-y-3">
-                  {activeTableOrder && (
+                {isDelivery && cart.length > 0 && (
+                  <ol className="px-5 pb-3 grid grid-cols-3 gap-2 shrink-0" aria-label="Checkout steps">
+                    {STEP_TITLES.map((title, i) => {
+                      const n = (i + 1) as 1 | 2 | 3;
+                      const done = n < curStep;
+                      return (
+                        <li key={title}>
+                          <button
+                            type="button"
+                            disabled={!done}
+                            onClick={() => goTo(n)}
+                            aria-current={n === curStep ? "step" : undefined}
+                            className="w-full text-left disabled:cursor-default"
+                          >
+                            <span className={cn("block h-1.5 rounded-full", n <= curStep ? "bg-primary" : "bg-muted")} />
+                            <span className={cn(
+                              "mt-1 flex items-center gap-1 text-[11px] font-bold",
+                              n === curStep ? "text-foreground" : "text-muted-foreground"
+                            )}>
+                              {done && <Check className="h-3 w-3 text-primary" strokeWidth={3} />}
+                              {title}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+
+                <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 space-y-3">
+                  {curStep === 1 && activeTableOrder && (
                     <Link
                       href={`/order/${encodeURIComponent(activeTableOrder.id)}`}
                       onClick={() => setIsCartOpen(false)}
@@ -256,7 +300,7 @@ export function CustomerDineInCart() {
                       <p className="font-bold text-foreground">Nothing here yet</p>
                       <p className="text-sm">Tap + next to a dish to add it.</p>
                     </div>
-                  ) : (
+                  ) : curStep === 1 && (
                     <ul className="divide-y">
                       {cart.map((c) => (
                         <li key={c.id} className="py-3 flex items-start gap-3">
@@ -292,15 +336,16 @@ export function CustomerDineInCart() {
                     </ul>
                   )}
 
-                  {cart.length > 0 && isDelivery && (
+                  {curStep === 1 && isDelivery && cart.length > 0 && !deliveryOpenNow && (
+                    <div className="rounded-2xl bg-amber-500/15 px-3 py-2.5 text-sm font-bold flex gap-2">
+                      <Clock className="h-4 w-4 shrink-0 mt-0.5" />
+                      <span>Delivery is closed right now{deliveryHours ? ` — we deliver ${deliveryHours}` : ""}.</span>
+                    </div>
+                  )}
+
+                  {curStep === 2 && (
                     <div className="space-y-3 pb-1">
-                      {!deliveryOpenNow && (
-                        <div className="rounded-2xl bg-amber-500/15 px-3 py-2.5 text-sm font-bold flex gap-2">
-                          <Clock className="h-4 w-4 shrink-0 mt-0.5" />
-                          <span>Delivery is closed right now{deliveryHours ? ` — we deliver ${deliveryHours}` : ""}.</span>
-                        </div>
-                      )}
-                      <p className="text-xs font-black uppercase tracking-wider text-muted-foreground pt-1">Delivery details</p>
+                      <p className="text-sm text-muted-foreground">Where should we bring your order, and how do we reach you?</p>
                       {([
                         { field: "name", key: "customerName", label: "Your name", placeholder: "Who should we ask for?", type: "text", auto: "name" },
                         { field: "phone", key: "customerPhone", label: "Phone number", placeholder: "09xx xxx xxx", type: "tel", auto: "tel" },
@@ -342,9 +387,24 @@ export function CustomerDineInCart() {
                           className="mt-1 w-full h-11 px-3 rounded-xl border bg-background text-sm"
                         />
                       </label>
+                    </div>
+                  )}
 
-                      <p className="text-xs font-black uppercase tracking-wider text-muted-foreground pt-1">Pay now</p>
-                      <p className="text-sm text-muted-foreground -mt-1">
+                  {curStep === 3 && (
+                    <div className="space-y-3 pb-1">
+                      <button
+                        type="button"
+                        onClick={() => goTo(2)}
+                        className="w-full rounded-2xl border bg-muted/40 px-3 py-2.5 text-left text-sm flex items-start gap-2"
+                      >
+                        <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-violet-600 dark:text-violet-400" />
+                        <span className="flex-1 min-w-0">
+                          <span className="block font-bold break-words">{deliveryDetails.name.trim()} · {deliveryDetails.phone.trim()}</span>
+                          <span className="block text-muted-foreground break-words">{deliveryDetails.address.trim()}</span>
+                        </span>
+                        <span className="text-xs font-bold text-primary shrink-0">Edit</span>
+                      </button>
+                      <p className="text-sm text-muted-foreground">
                         Send <span className="font-black text-foreground tabular-nums">{formatETB(orderTotal)}</span> to one
                         of our accounts, then upload a screenshot of the payment. We check it before cooking.
                       </p>
@@ -453,9 +513,28 @@ export function CustomerDineInCart() {
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {isDelivery
-                        ? "We check your payment screenshot, then the kitchen starts cooking."
+                        ? curStep === 3
+                          ? "We check your payment screenshot, then the kitchen starts cooking."
+                          : "You pay in step 3, before the order is placed."
                         : "Dine-in service charge is added on your bill. A waiter confirms your order before it goes to the kitchen."}
                     </p>
+                    {isDelivery && curStep === 1 ? (
+                      <button
+                        onClick={() => goTo(2)}
+                        disabled={!deliveryOpenNow}
+                        className="w-full h-14 rounded-2xl bg-primary text-primary-foreground font-black text-base flex items-center justify-center gap-2 disabled:opacity-70 active:scale-[0.99] transition-transform"
+                      >
+                        {deliveryOpenNow ? <>Next: your details <ChevronRight className="h-5 w-5" /></> : "Delivery is closed now"}
+                      </button>
+                    ) : isDelivery && curStep === 2 ? (
+                      <button
+                        onClick={() => goTo(3)}
+                        disabled={!deliveryFormOk}
+                        className="w-full h-14 rounded-2xl bg-primary text-primary-foreground font-black text-base flex items-center justify-center gap-2 disabled:opacity-70 active:scale-[0.99] transition-transform"
+                      >
+                        {deliveryFormOk ? <>Next: payment <ChevronRight className="h-5 w-5" /></> : "Fill in your details"}
+                      </button>
+                    ) : (
                     <button
                       onClick={submit}
                       disabled={isSubmitting || (isDelivery && (!deliveryOpenNow || !deliveryFormOk || !paymentReady))}
@@ -469,12 +548,23 @@ export function CustomerDineInCart() {
                           : !deliveryFormOk ? "Fill in your details"
                           : !chosenAccount ? "Choose the account you paid to"
                           : !proofFile ? "Upload your payment screenshot"
-                          : "Send delivery order"
+                          : "Place order"
                         : tableId ? "Send order" : "Choose your table to send"}
                     </button>
-                    <button onClick={close} className="w-full h-10 text-sm font-bold text-muted-foreground">
-                      Add more dishes
-                    </button>
+                    )}
+                    {isDelivery && curStep > 1 ? (
+                      <button
+                        onClick={() => goTo((curStep - 1) as 1 | 2)}
+                        disabled={isSubmitting}
+                        className="w-full h-10 text-sm font-bold text-muted-foreground flex items-center justify-center gap-1"
+                      >
+                        <ChevronLeft className="h-4 w-4" /> Back
+                      </button>
+                    ) : (
+                      <button onClick={close} className="w-full h-10 text-sm font-bold text-muted-foreground">
+                        Add more dishes
+                      </button>
+                    )}
                   </div>
                 )}
               </>

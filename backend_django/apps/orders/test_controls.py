@@ -410,6 +410,20 @@ class GuestDeliveryTests(ControlBase):
         self.assertEqual((pay.method, pay.amount, pay.recorded_by), ('TELEBIRR', order.total, self.waiter))
         self.assertEqual(pay.receipt_url, order.payment_proof_url)
 
+    def test_website_order_from_a_signed_in_staff_browser_still_waits_for_approval(self):
+        """A staff login left in the browser must not skip approval (bug 2026-12-02)."""
+        self.login(self.owner)
+        creds = dict(self.client._credentials)
+        self.anon = lambda: self.client.credentials(**creds)  # keep the staff token on the request
+        res = self.delivery(source='WEBSITE')
+        self.assertEqual(res.status_code, 201, res.data)
+        order = self.order(res.data['id'])
+        self.assertEqual((order.status, order.payment_proof_status), ('DRAFT', 'PENDING'))
+        self.assertEqual(set(order.items.values_list('status', flat=True)), {'DRAFT'})
+        self.assertIsNone(order.created_by)
+        # And the screenshot is still required.
+        self.assertEqual(self.delivery(source='WEBSITE', proof=False).status_code, 400)
+
     def test_rejecting_delivery_marks_payment_not_confirmed(self):
         oid = self.delivery().data['id']
         self.login(self.waiter)

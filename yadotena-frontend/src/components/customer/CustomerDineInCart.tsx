@@ -121,6 +121,7 @@ export function CustomerDineInCart() {
             paymentReference: payRef.trim() || undefined,
             paymentProof: proofFile!,
             paymentStatus: "PENDING",
+            source: "WEBSITE",
             idempotencyKey: idemKey.current,
             items,
           })
@@ -131,6 +132,7 @@ export function CustomerDineInCart() {
             tableKey: tableKey || undefined,
             customerName: customerName.trim() || undefined,
             paymentStatus: "PENDING",
+            source: "WEBSITE",
             idempotencyKey: idemKey.current,
             items,
           });

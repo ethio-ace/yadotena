@@ -292,6 +292,8 @@ export const api = {
         paymentProof?: File;
         paymentMethod?: string;
         paymentReference?: string;
+        /** "WEBSITE" = placed from the customer site: always a guest order (waits for approval). */
+        source?: "WEBSITE";
       }
     ): Promise<Order> => {
       const idempotencyKey = order.idempotencyKey || `idem-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
@@ -308,6 +310,7 @@ export const api = {
           tableKey: order.tableKey || undefined,
           paymentMethod: order.paymentMethod || undefined,
           paymentReference: order.paymentReference || undefined,
+          source: order.source || undefined,
           items: serializeOrderItems(order.items),
       };
       let body: BodyInit = JSON.stringify(payload);

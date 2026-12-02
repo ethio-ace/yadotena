@@ -158,7 +158,11 @@ class OrderSerializer(serializers.ModelSerializer):
         validated_data.pop('table_id', None)
         table_id = self.initial_data.get('tableId') or self.initial_data.get('table_id')
 
-        guest = not self._request_is_staff()
+        # Orders from the public website are always guest orders, even when a
+        # staff login is still stored in that browser — otherwise they skip
+        # approval and the payment check (bug 2026-12-02).
+        from_website = str(self.initial_data.get('source') or '').upper() == 'WEBSITE'
+        guest = from_website or not self._request_is_staff()
         # Staff counter/shop sale: the POS sends status COMPLETED (or SERVED)
         # for goods handed over on the spot, so they never hit the kitchen.
         requested = str(self.initial_data.get('status') or '').upper()

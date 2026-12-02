@@ -241,12 +241,14 @@ export default function WaiterWorkspacePage() {
     onSuccess: (_d, v) => {
       invalidate();
       soundAlerts.playActionConfirm();
-      showToast(v.action === "approve" ? "Approved — sent to the kitchen" : "Guest order rejected", "success");
+      showToast(v.action === "approve" ? "Accepted — sent to the kitchen" : "Guest order rejected", "success");
     },
     onError: (err: Error) => { soundAlerts.playError(); showToast(err?.message || "Couldn't update that order. Try again."); },
   });
   const reviewOrder = (o: Order, action: "approve" | "reject", roundNumber?: number) => {
-    const prompt = o.type === "DELIVERY"
+    const prompt = o.paymentProofStatus === "PENDING"
+      ? "Reject this delivery order (payment not received)? Call the customer to let them know."
+      : o.type === "DELIVERY"
       ? "Reject this delivery order? Call the customer to let them know."
       : "Reject the guest's order? Tell them so they can order again.";
     if (action === "reject" && !window.confirm(prompt)) return;

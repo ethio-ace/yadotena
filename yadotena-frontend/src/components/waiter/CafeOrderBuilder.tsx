@@ -35,7 +35,7 @@ export type OrderTarget =
   | { kind: "delivery"; customer: DeliveryCustomer }
   | { kind: "shop" };
 
-const EMPTY_CUSTOMER: DeliveryCustomer = { name: "", phone: "", address: "", note: "", paymentPreference: "ON_DELIVERY" };
+const EMPTY_CUSTOMER: DeliveryCustomer = { name: "", phone: "", address: "", note: "", paymentPreference: "TRANSFER" };
 
 interface CafeOrderBuilderProps {
   menu: MenuItem[];
@@ -221,23 +221,9 @@ export function CafeOrderBuilder({
             <span className="text-xs font-bold text-muted-foreground">Note for the rider (optional)</span>
             <input value={deliveryForm.note} onChange={(e) => set({ note: e.target.value })} className={field} />
           </label>
-          <div role="radiogroup" aria-label="Payment" className="grid grid-cols-2 gap-2">
-            {([["ON_DELIVERY", "Pays on delivery"], ["TRANSFER", "Transfers first"]] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={deliveryForm.paymentPreference === value}
-                onClick={() => set({ paymentPreference: value })}
-                className={cn(
-                  "h-12 rounded-xl border-2 text-sm font-black",
-                  deliveryForm.paymentPreference === value ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground"
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <p className="rounded-xl bg-amber-500/10 px-3 py-2.5 text-xs font-bold">
+            Delivery is paid before it leaves: take the transfer (or payment at the counter) and settle the ticket before dispatch.
+          </p>
           <button
             type="submit"
             disabled={!deliveryReady}

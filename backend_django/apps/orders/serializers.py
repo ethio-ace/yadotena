@@ -75,6 +75,10 @@ class OrderSerializer(serializers.ModelSerializer):
     deliveryAddress = serializers.CharField(source='delivery_address', required=False, allow_null=True, allow_blank=True)
     paymentPreference = serializers.ChoiceField(source='payment_preference', choices=PaymentPreference.choices,
                                                 required=False, allow_blank=True)
+    paymentProofUrl = serializers.SerializerMethodField()
+    paymentProofMethod = serializers.CharField(source='payment_proof_method', read_only=True)
+    paymentProofReference = serializers.CharField(source='payment_proof_reference', read_only=True)
+    paymentProofStatus = serializers.CharField(source='payment_proof_status', read_only=True)
     createdAt = serializers.DateTimeField(source='created_at', read_only=True)
     updatedAt = serializers.DateTimeField(source='updated_at', read_only=True)
     subtotal = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
@@ -91,6 +95,7 @@ class OrderSerializer(serializers.ModelSerializer):
             'subtotal', 'tax', 'serviceCharge', 'deliveryFee', 'takeawayFee', 'total', 'amountPaid', 'balanceDue',
             'createdAt', 'updatedAt', 'tableId', 'tableName',
             'customerName', 'customerPhone', 'deliveryAddress', 'paymentPreference', 'notes', 'idempotencyKey',
+            'paymentProofUrl', 'paymentProofMethod', 'paymentProofReference', 'paymentProofStatus',
             'dailyNumber', 'businessDate', 'createdById', 'createdByName',
             'cancelReason', 'cancelledByName', 'cancelledAt', 'mergedInto',
         ]
@@ -98,7 +103,11 @@ class OrderSerializer(serializers.ModelSerializer):
 
     # Contact details and staff accountability data are staff-only.
     PRIVATE_FIELDS = ('customerPhone', 'deliveryAddress', 'createdById', 'createdByName',
-                      'cancelledByName', 'cancelReason')
+                      'cancelledByName', 'cancelReason', 'paymentProofUrl', 'paymentProofReference')
+
+    def get_paymentProofUrl(self, order):
+        from apps.core.media import absolute_url
+        return absolute_url(self.context.get('request'), order.payment_proof_url) or None
 
     @staticmethod
     def _user_name(user):
@@ -213,8 +222,33 @@ class OrderSerializer(serializers.ModelSerializer):
             'customer_name': name[:200],
             'customer_phone': phone,
             'delivery_address': address[:500],
-            'payment_preference': validated_data.get('payment_preference') or PaymentPreference.ON_DELIVERY,
+            # Website delivery is always paid up front (owner, 2026-12-02).
+            'payment_preference': PaymentPreference.TRANSFER,
             'notes': str(validated_data.get('notes') or '').strip()[:500],
+            **self._payment_proof(),
+        }
+
+    def _payment_proof(self) -> dict:
+        """The transfer screenshot + the account it was sent to (required)."""
+        from apps.core.media import save_image
+        from apps.payments.models import PaymentMethod
+        code = str(self.initial_data.get('paymentMethod') or '').strip()
+        method = PaymentMethod.objects.filter(code__iexact=code, is_active=True).exclude(type='CASH').first() if code else None
+        if method is None:
+            raise serializers.ValidationError({'paymentMethod': 'Choose the account you paid to.'})
+        proof = self.context.get('payment_proof')
+        if proof is None:
+            raise serializers.ValidationError({'paymentProof': 'Upload a screenshot of your payment.'})
+        try:
+            url = save_image(proof, folder='payment_proofs')
+        except serializers.ValidationError as exc:
+            raise serializers.ValidationError({'paymentProof': exc.detail.get('image', exc.detail)
+                                               if isinstance(exc.detail, dict) else exc.detail})
+        return {
+            'payment_proof_url': url,
+            'payment_proof_method': method.code,
+            'payment_proof_reference': str(self.initial_data.get('paymentReference') or '').strip()[:100],
+            'payment_proof_status': 'PENDING',
         }
 
     # Editable after creation: who the order is for and how it leaves. Money,

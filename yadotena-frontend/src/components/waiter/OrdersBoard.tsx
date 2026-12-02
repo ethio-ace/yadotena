@@ -165,7 +165,9 @@ export function OrdersBoard({ orders, tab, busyOrderId, onTabChange, onServe, on
                   <div className="px-4 pb-4 -mt-1 space-y-3">
                     {o.type === "DELIVERY" && (
                       <p className="text-xs font-bold text-violet-700 dark:text-violet-400">
-                        Website delivery — call the customer to confirm the order and address, then approve.
+                        {o.paymentProofStatus === "PENDING"
+                          ? "Website delivery — check the payment screenshot above, then accept."
+                          : "Website delivery — call the customer to confirm the order and address, then approve."}
                       </p>
                     )}
                     <ul className="rounded-xl bg-orange-50 dark:bg-orange-950/20 border border-orange-500/30 px-3 py-2 space-y-1">
@@ -189,7 +191,7 @@ export function OrdersBoard({ orders, tab, busyOrderId, onTabChange, onServe, on
                         disabled={busyOrderId === o.id}
                         className="h-11 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-black flex items-center justify-center gap-2 disabled:opacity-60 active:scale-[0.98] transition-all"
                       >
-                        <Check className="h-4 w-4" strokeWidth={3} /> {o.type === "DELIVERY" ? "Confirmed · send to kitchen" : "Approve · send to kitchen"}
+                        <Check className="h-4 w-4" strokeWidth={3} /> {o.paymentProofStatus === "PENDING" ? "Payment received · accept order" : o.type === "DELIVERY" ? "Confirmed · send to kitchen" : "Approve · send to kitchen"}
                       </button>
                     </div>
                   </div>

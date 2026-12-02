@@ -1,3 +1,5 @@
+import json
+
 from django.db.models import Q
 from django.utils.dateparse import parse_datetime
 from rest_framework import viewsets, status
@@ -82,6 +84,24 @@ class OrderViewSet(ActionPermissionMixin, viewsets.ModelViewSet):
             # Incremental polling: anything touched since the last fetch.
             qs = qs.filter(updated_at__gte=parsed)
         return qs
+
+    def create(self, request, *args, **kwargs):
+        """JSON, or multipart for website delivery: an ``order`` JSON field
+        plus the ``paymentProof`` screenshot."""
+        proof = request.FILES.get('paymentProof')
+        data = request.data
+        if 'order' in request.data and hasattr(request.data, 'getlist'):
+            try:
+                data = json.loads(request.data.get('order') or '{}')
+            except (TypeError, ValueError):
+                raise DRFValidationError({'order': 'Send the order as JSON.'})
+            if not isinstance(data, dict):
+                raise DRFValidationError({'order': 'Send the order as JSON.'})
+        serializer = self.get_serializer(data=data)
+        serializer.context['payment_proof'] = proof
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     def perform_create(self, serializer):
         order = serializer.save()

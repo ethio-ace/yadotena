@@ -39,7 +39,9 @@ export function GuestApprovalsPanel({ orders }: { orders: Order[] }) {
 
   const decide = (o: Order, action: "approve" | "reject") => {
     if (action === "reject" && !window.confirm(
-      o.type === "DELIVERY" ? "Reject this delivery order? Call the customer to let them know." : "Reject the guest's order?"
+      o.paymentProofStatus === "PENDING"
+        ? "Reject this delivery order (payment not received)? Call the customer to let them know."
+        : o.type === "DELIVERY" ? "Reject this delivery order? Call the customer to let them know." : "Reject the guest's order?"
     )) return;
     review.mutate({ id: o.id, action });
   };
@@ -89,7 +91,8 @@ export function GuestApprovalsPanel({ orders }: { orders: Order[] }) {
                   disabled={busy}
                   className="h-10 rounded-lg bg-primary text-primary-foreground text-xs font-black flex items-center justify-center gap-1.5 disabled:opacity-60 active:scale-[0.98] transition-all"
                 >
-                  <Check className="h-4 w-4" strokeWidth={3} /> Approve · send to kitchen
+                  <Check className="h-4 w-4" strokeWidth={3} />{" "}
+                  {o.paymentProofStatus === "PENDING" ? "Payment received · accept order" : "Approve · send to kitchen"}
                 </button>
               </div>
             </div>

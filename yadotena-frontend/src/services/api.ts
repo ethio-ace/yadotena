@@ -288,15 +288,14 @@ export const api = {
         idempotencyKey?: string;
         /** Guest orders: the table's secret QR key (required when the owner enables it). */
         tableKey?: string;
+        /** Website delivery: the transfer screenshot, the account code paid to, optional reference. */
+        paymentProof?: File;
+        paymentMethod?: string;
+        paymentReference?: string;
       }
     ): Promise<Order> => {
       const idempotencyKey = order.idempotencyKey || `idem-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-      return requestApiStrict<Order>("/orders", {
-        method: "POST",
-        headers: {
-          "Idempotency-Key": idempotencyKey,
-        },
-        body: JSON.stringify({
+      const payload = {
           type: order.type,
           paymentStatus: order.paymentStatus || "PENDING",
           tableId: order.tableId,
@@ -307,8 +306,24 @@ export const api = {
           notes: order.notes || undefined,
           idempotencyKey: idempotencyKey,
           tableKey: order.tableKey || undefined,
+          paymentMethod: order.paymentMethod || undefined,
+          paymentReference: order.paymentReference || undefined,
           items: serializeOrderItems(order.items),
-        }),
+      };
+      let body: BodyInit = JSON.stringify(payload);
+      if (order.paymentProof) {
+        // Multipart: the order as JSON plus the screenshot file.
+        const form = new FormData();
+        form.append("order", JSON.stringify(payload));
+        form.append("paymentProof", order.paymentProof);
+        body = form;
+      }
+      return requestApiStrict<Order>("/orders", {
+        method: "POST",
+        headers: {
+          "Idempotency-Key": idempotencyKey,
+        },
+        body,
       });
     },
     updateStatus: async (id: string, status: Order["status"]): Promise<Order> => {

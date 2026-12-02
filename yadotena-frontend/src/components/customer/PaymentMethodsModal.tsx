@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatETB } from "@/lib/currency";
 import {
-  X, CreditCard, Wallet, Banknote, Copy, Check, BellRing, Loader2, Landmark,
+  X, CreditCard, Wallet, Banknote, BellRing, Loader2, Landmark,
 } from "lucide-react";
 import { Order } from "@/types";
+import { PaymentAccountCard } from "@/components/customer/PaymentAccountCard";
 
 interface PaymentMethodsModalProps {
   order: Order | null;
@@ -47,7 +48,6 @@ export function PaymentMethodsModal({
   allowCallWaiter = true,
 }: PaymentMethodsModalProps) {
   const [selectedCode, setSelectedCode] = useState<string>("");
-  const [copiedAccount, setCopiedAccount] = useState<string>("");
 
   const { data: dbMethods = [] } = useQuery({
     queryKey: ["paymentMethods"],
@@ -60,13 +60,6 @@ export function PaymentMethodsModal({
   const activeCode = selectedCode || methods.find((m) => m.type === "CASH" || m.code === "CASH")?.code || methods[0]?.code;
   const current = methods.find((m) => m.code === activeCode || m.id === activeCode) || methods[0];
   const isCash = current?.type === "CASH" || String(current?.code).toUpperCase() === "CASH";
-
-  const handleCopy = (text?: string) => {
-    if (!text) return;
-    navigator.clipboard.writeText(text);
-    setCopiedAccount(text);
-    setTimeout(() => setCopiedAccount(""), 2000);
-  };
 
   return (
     <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
@@ -137,7 +130,7 @@ export function PaymentMethodsModal({
                   ) : (
                     <CreditCard className="h-5 w-5 shrink-0" />
                   )}
-                  <span className="truncate max-w-full text-xs">{pm.name}</span>
+                  <span className="max-w-full text-xs leading-tight break-words line-clamp-2">{pm.name}</span>
                 </button>
               );
             })}
@@ -145,65 +138,7 @@ export function PaymentMethodsModal({
 
           {/* Account Details (view-only) */}
           {!isCash && current?.accountNumber ? (
-            <div className="space-y-3 bg-muted/30 p-4 rounded-2xl border border-border">
-              <div className="flex items-center justify-between border-b border-border pb-2.5">
-                <div className="flex items-center gap-2">
-                  <div className="h-8 w-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-xs uppercase">
-                    {current.code || "PAY"}
-                  </div>
-                  <div>
-                    <span className="font-extrabold text-sm text-foreground block leading-tight">{current.name}</span>
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold uppercase tracking-wider">
-                      Official Payment Receiver
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-card border border-border flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <span className="text-[10px] font-extrabold text-muted-foreground uppercase block tracking-wider">
-                    Account / Merchant Number
-                  </span>
-                  <span className="font-mono text-lg font-black text-primary select-all tracking-wide block truncate">
-                    {current.accountNumber}
-                  </span>
-                  {current.accountName && (
-                    <span className="text-xs font-semibold text-foreground block mt-0.5 truncate">
-                      Account Holder: <span className="font-bold text-primary">{current.accountName}</span>
-                    </span>
-                  )}
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => handleCopy(current.accountNumber)}
-                  className="h-9 px-3 text-xs font-bold rounded-xl gap-1.5 shrink-0 bg-background hover:bg-primary hover:text-primary-foreground border shadow-sm transition-all"
-                >
-                  {copiedAccount === current.accountNumber ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-500" />
-                      <span>Copied!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      <span>Copy No.</span>
-                    </>
-                  )}
-                </Button>
-              </div>
-
-              {current.instructions && (
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs space-y-1">
-                  <span className="font-extrabold text-amber-600 dark:text-amber-400 block text-[11px] uppercase tracking-wider">
-                    How to pay
-                  </span>
-                  <p className="text-muted-foreground font-medium leading-relaxed">{current.instructions}</p>
-                </div>
-              )}
-            </div>
+            <PaymentAccountCard account={current} />
           ) : (
             <div className="p-3.5 rounded-2xl bg-muted/30 border border-border text-xs text-muted-foreground font-medium">
               {isCash ? "Pay cash directly to your waiter when they come to your table." : "Select a digital payment method above to see the account details."}

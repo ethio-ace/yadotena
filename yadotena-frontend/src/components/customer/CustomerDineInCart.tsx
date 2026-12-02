@@ -7,9 +7,10 @@ import { useCustomerDineIn } from "@/contexts/CustomerDineInContext";
 import { formatETB } from "@/lib/currency";
 import { packagingFeeFor } from "@/lib/orderUtils";
 import { api } from "@/services/api";
-import { MenuCategory, Order, PaymentPreference } from "@/types";
+import { MenuCategory, Order } from "@/types";
+import { PaymentAccountCard, type PaymentAccount } from "@/components/customer/PaymentAccountCard";
 import { cn } from "@/lib/utils";
-import { X, Plus, Minus, AlertCircle, Loader2, CheckCircle2, ChevronRight, Utensils, Bike, Banknote, Landmark, Clock } from "lucide-react";
+import { X, Plus, Minus, AlertCircle, Loader2, CheckCircle2, ChevronRight, Utensils, Bike, Clock, ImagePlus } from "lucide-react";
 
 /**
  * Guest cart: a bar at the bottom while browsing (never opens by itself),
@@ -27,7 +28,26 @@ export function CustomerDineInCart() {
   } = useCustomerDineIn();
   const isDelivery = orderMode === "DELIVERY";
   const [deliveryNote, setDeliveryNote] = useState("");
-  const [payPref, setPayPref] = useState<PaymentPreference>("ON_DELIVERY");
+  // Delivery is paid up front: account paid to + transfer screenshot.
+  const [payMethod, setPayMethod] = useState("");
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofPreview, setProofPreview] = useState<string | null>(null);
+  const [payRef, setPayRef] = useState("");
+  const { data: rawMethods = [] } = useQuery({
+    queryKey: ["paymentMethods"],
+    queryFn: () => api.paymentMethods.getAll(),
+    enabled: isDelivery,
+  });
+  const payAccounts = (rawMethods as Array<PaymentAccount & { isActive?: boolean }>).filter(
+    (m) => m.type !== "CASH" && String(m.code).toUpperCase() !== "CASH" && m.isActive !== false
+  );
+  const chosenAccount = payAccounts.find((m) => m.code === payMethod) || null;
+  const pickProof = (file: File | null) => {
+    if (proofPreview) URL.revokeObjectURL(proofPreview);
+    setProofFile(file);
+    setProofPreview(file ? URL.createObjectURL(file) : null);
+    setFieldErrors((e) => ({ ...e, paymentProof: "" }));
+  };
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const setDetail = (field: keyof typeof deliveryDetails, value: string) => {
     setDeliveryDetails({ ...deliveryDetails, [field]: value });
@@ -36,6 +56,7 @@ export function CustomerDineInCart() {
   const phoneDigits = deliveryDetails.phone.replace(/\D/g, "");
   const deliveryFormOk =
     deliveryDetails.name.trim().length >= 2 && phoneDigits.length >= 9 && deliveryDetails.address.trim().length >= 5;
+  const paymentReady = !!chosenAccount && !!proofFile;
   // Delivery = food + packaging (category takeaway fee per package) + delivery fee.
   const { data: categories = [] } = useQuery<MenuCategory[]>({ queryKey: ["categories"], queryFn: api.categories.getAll });
   const packagingFee = isDelivery
@@ -64,7 +85,7 @@ export function CustomerDineInCart() {
       return;
     }
     if (cart.length === 0 || isSubmitting) return;
-    if (isDelivery && (!deliveryOpenNow || !deliveryFormOk)) return;
+    if (isDelivery && (!deliveryOpenNow || !deliveryFormOk || !paymentReady)) return;
     setIsSubmitting(true);
     setErrorMsg(null);
     setFieldErrors({});
@@ -83,7 +104,10 @@ export function CustomerDineInCart() {
             customerPhone: deliveryDetails.phone.trim(),
             deliveryAddress: deliveryDetails.address.trim(),
             notes: deliveryNote.trim() || undefined,
-            paymentPreference: payPref,
+            paymentPreference: "TRANSFER",
+            paymentMethod: chosenAccount!.code,
+            paymentReference: payRef.trim() || undefined,
+            paymentProof: proofFile!,
             paymentStatus: "PENDING",
             idempotencyKey: idemKey.current,
             items,
@@ -102,13 +126,15 @@ export function CustomerDineInCart() {
       clearCart();
       idemKey.current = null;
       setDeliveryNote("");
+      setPayRef("");
+      pickProof(null);
       setSentOrder(order);
     } catch (err: unknown) {
       // Field-level messages from the server (name / phone / address).
       const body = (err as { body?: Record<string, unknown> })?.body;
       if (body && typeof body === "object") {
         const fe: Record<string, string> = {};
-        for (const k of ["customerName", "customerPhone", "deliveryAddress"]) {
+        for (const k of ["customerName", "customerPhone", "deliveryAddress", "paymentProof", "paymentMethod"]) {
           const v = body[k];
           if (v) fe[k] = Array.isArray(v) ? String(v[0]) : String(v);
         }
@@ -158,14 +184,14 @@ export function CustomerDineInCart() {
                   <h3 className="text-xl font-black">Order sent</h3>
                   <p className="text-sm text-muted-foreground mt-1">
                     {sentOrder.type === "DELIVERY"
-                      ? `We'll call you on ${deliveryDetails.phone.trim()} to confirm, then the kitchen starts cooking.`
+                      ? `We're checking your payment now. Once it's confirmed the kitchen starts cooking — we may call you on ${deliveryDetails.phone.trim()}.`
                       : "Your waiter will confirm it with you, then the kitchen starts cooking."}
                   </p>
                 </div>
-                {sentOrder.type === "DELIVERY" && sentOrder.paymentPreference === "TRANSFER" && (
-                  <p className="rounded-2xl bg-violet-500/10 text-sm px-4 py-3 text-left">
-                    <span className="font-bold">Paying by transfer?</span> Open “Track my order” for our account numbers. Send{" "}
-                    <span className="font-black tabular-nums">{formatETB(sentOrder.total)}</span> after we call to confirm.
+                {sentOrder.type === "DELIVERY" && (
+                  <p className="rounded-2xl bg-amber-500/10 text-sm px-4 py-3 text-left">
+                    <span className="font-bold">Payment screenshot received.</span> Track your order to see when it&apos;s
+                    verified and on its way.
                   </p>
                 )}
                 <div className="rounded-2xl border bg-muted/40 py-3">
@@ -317,31 +343,76 @@ export function CustomerDineInCart() {
                         />
                       </label>
 
-                      <p className="text-xs font-black uppercase tracking-wider text-muted-foreground pt-1">How will you pay?</p>
-                      <div role="radiogroup" aria-label="How will you pay?" className="grid gap-2">
-                        {([
-                          { value: "ON_DELIVERY", title: "Pay on delivery", hint: "Cash or mobile money to the rider", Icon: Banknote },
-                          { value: "TRANSFER", title: "Transfer now", hint: "Bank or mobile transfer after we call — accounts on the next screen", Icon: Landmark },
-                        ] as const).map(({ value, title, hint, Icon }) => (
-                          <button
-                            key={value}
-                            type="button"
-                            role="radio"
-                            aria-checked={payPref === value}
-                            onClick={() => setPayPref(value)}
-                            className={cn(
-                              "rounded-2xl border-2 px-3 py-2.5 flex items-start gap-3 text-left transition-colors",
-                              payPref === value ? "border-primary bg-primary/5" : "hover:bg-muted"
-                            )}
-                          >
-                            <Icon className={cn("h-5 w-5 mt-0.5 shrink-0", payPref === value ? "text-primary" : "text-muted-foreground")} />
-                            <span>
-                              <span className="block text-sm font-black">{title}</span>
-                              <span className="block text-xs text-muted-foreground">{hint}</span>
+                      <p className="text-xs font-black uppercase tracking-wider text-muted-foreground pt-1">Pay now</p>
+                      <p className="text-sm text-muted-foreground -mt-1">
+                        Send <span className="font-black text-foreground tabular-nums">{formatETB(orderTotal)}</span> to one
+                        of our accounts, then upload a screenshot of the payment. We check it before cooking.
+                      </p>
+                      {payAccounts.length === 0 ? (
+                        <p className="rounded-2xl bg-muted/50 px-3 py-2.5 text-sm">Loading our payment accounts…</p>
+                      ) : (
+                        <div role="radiogroup" aria-label="Account you pay to" className="grid grid-cols-2 gap-2">
+                          {payAccounts.map((m) => (
+                            <button
+                              key={m.id || m.code}
+                              type="button"
+                              role="radio"
+                              aria-checked={payMethod === m.code}
+                              onClick={() => { setPayMethod(m.code || ""); setFieldErrors((e) => ({ ...e, paymentMethod: "" })); }}
+                              className={cn(
+                                "min-h-12 rounded-2xl border-2 px-3 py-2 text-sm font-bold text-left leading-tight break-words transition-colors",
+                                payMethod === m.code ? "border-primary bg-primary/5 text-primary" : "hover:bg-muted"
+                              )}
+                            >
+                              {m.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {fieldErrors.paymentMethod && <span className="text-xs text-red-600 dark:text-red-400">{fieldErrors.paymentMethod}</span>}
+                      {chosenAccount && <PaymentAccountCard account={chosenAccount} />}
+
+                      <div>
+                        <span className="text-xs font-bold text-muted-foreground">Payment screenshot</span>
+                        <label
+                          className={cn(
+                            "mt-1 flex items-center gap-3 rounded-2xl border-2 border-dashed p-3 cursor-pointer hover:bg-muted/50",
+                            fieldErrors.paymentProof && "border-red-500",
+                            proofFile && "border-solid border-primary/50"
+                          )}
+                        >
+                          {proofPreview ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={proofPreview} alt="Your payment screenshot" className="h-16 w-16 rounded-xl object-cover border" />
+                          ) : (
+                            <span className="h-16 w-16 rounded-xl bg-muted flex items-center justify-center shrink-0">
+                              <ImagePlus className="h-6 w-6 text-muted-foreground" />
                             </span>
-                          </button>
-                        ))}
+                          )}
+                          <span className="min-w-0 text-sm">
+                            <span className="block font-black">{proofFile ? "Screenshot added" : "Upload screenshot"}</span>
+                            <span className="block text-xs text-muted-foreground truncate">
+                              {proofFile ? `${proofFile.name} · tap to change` : "The confirmation screen from your bank or Telebirr"}
+                            </span>
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="sr-only"
+                            onChange={(e) => pickProof(e.target.files?.[0] || null)}
+                          />
+                        </label>
+                        {fieldErrors.paymentProof && <span className="text-xs text-red-600 dark:text-red-400">{fieldErrors.paymentProof}</span>}
                       </div>
+                      <label className="block">
+                        <span className="text-xs font-bold text-muted-foreground">Transaction ID (optional)</span>
+                        <input
+                          value={payRef}
+                          onChange={(e) => setPayRef(e.target.value)}
+                          placeholder="From your SMS or receipt"
+                          className="mt-1 w-full h-11 px-3 rounded-xl border bg-background text-sm"
+                        />
+                      </label>
                     </div>
                   )}
 
@@ -382,19 +453,23 @@ export function CustomerDineInCart() {
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {isDelivery
-                        ? "We call you to confirm before the kitchen starts cooking."
+                        ? "We check your payment screenshot, then the kitchen starts cooking."
                         : "Dine-in service charge is added on your bill. A waiter confirms your order before it goes to the kitchen."}
                     </p>
                     <button
                       onClick={submit}
-                      disabled={isSubmitting || (isDelivery && (!deliveryOpenNow || !deliveryFormOk))}
+                      disabled={isSubmitting || (isDelivery && (!deliveryOpenNow || !deliveryFormOk || !paymentReady))}
                       className="w-full h-14 rounded-2xl bg-primary text-primary-foreground font-black text-base flex items-center justify-center gap-2 disabled:opacity-70 active:scale-[0.99] transition-transform"
                     >
                       {isSubmitting ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
                       {isSubmitting
                         ? "Sending…"
                         : isDelivery
-                        ? !deliveryOpenNow ? "Delivery is closed now" : deliveryFormOk ? "Send delivery order" : "Fill in your details"
+                        ? !deliveryOpenNow ? "Delivery is closed now"
+                          : !deliveryFormOk ? "Fill in your details"
+                          : !chosenAccount ? "Choose the account you paid to"
+                          : !proofFile ? "Upload your payment screenshot"
+                          : "Send delivery order"
                         : tableId ? "Send order" : "Choose your table to send"}
                     </button>
                     <button onClick={close} className="w-full h-10 text-sm font-bold text-muted-foreground">

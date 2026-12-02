@@ -607,6 +607,21 @@ export default function OrderTrackingPage() {
                 </div>
                 <span className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-xs">Settled</span>
               </div>
+            ) : order.paymentProofStatus === "PENDING" ? (
+              <div className="p-4 rounded-xl border bg-amber-500/5 border-amber-500/20">
+                <div className="font-bold text-sm text-amber-700 dark:text-amber-400">Checking your payment</div>
+                <p className="text-xs text-muted-foreground font-medium mt-1 leading-relaxed">
+                  We received your payment screenshot for {formatETB(order.total)}. Once our team confirms it, the kitchen
+                  starts cooking.
+                </p>
+              </div>
+            ) : order.paymentProofStatus === "REJECTED" ? (
+              <div className="p-4 rounded-xl border bg-red-500/5 border-red-500/20">
+                <div className="font-bold text-sm text-red-600 dark:text-red-400">Payment not confirmed</div>
+                <p className="text-xs text-muted-foreground font-medium mt-1 leading-relaxed">
+                  We couldn&apos;t confirm your payment, so this order was not accepted. Please call the café if you paid.
+                </p>
+              </div>
             ) : (
               <div className="p-4 rounded-xl border bg-amber-500/5 border-amber-500/20 space-y-3">
                 <div className="flex items-center justify-between">
@@ -626,9 +641,7 @@ export default function OrderTrackingPage() {
                 </div>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
                   {order.type === "DELIVERY"
-                    ? order.paymentPreference === "TRANSFER"
-                      ? "Send the amount to one of the accounts shown once we've called to confirm. The rider checks the payment on arrival."
-                      : "Pay the rider on delivery — cash or mobile money. You can also transfer to the accounts shown."
+                    ? "Send the amount to one of the accounts shown, then call the café so we can confirm it."
                     : canRequestAssistance
                     ? "Send the amount digitally using the accounts shown, then call your waiter to confirm and settle. Cash can be paid directly to your waiter."
                     : "Send the amount digitally using the accounts shown, or pay cash at the counter — our staff will verify and settle your bill."}

@@ -39,6 +39,14 @@ class PaymentPreference(models.TextChoices):
     TRANSFER = 'TRANSFER', 'Transfer before delivery'
 
 
+class PaymentProofStatus(models.TextChoices):
+    """Website delivery: the customer's transfer screenshot, checked by staff."""
+    NONE = '', 'No proof'
+    PENDING = 'PENDING', 'Waiting for staff to check'
+    APPROVED = 'APPROVED', 'Payment verified'
+    REJECTED = 'REJECTED', 'Payment not confirmed'
+
+
 class PaymentStatus(models.TextChoices):
     PENDING = 'PENDING', 'Pending'
     PAID = 'PAID', 'Paid'
@@ -70,6 +78,16 @@ class Order(models.Model):
     delivery_address = models.TextField(blank=True, null=True)
     payment_preference = models.CharField(max_length=20, choices=PaymentPreference.choices, blank=True, default='')
     notes = models.TextField(blank=True, default='')
+
+    # Website delivery is paid up front: the customer uploads a screenshot of
+    # the transfer; approving the order records the payment (see kitchen_action).
+    payment_proof_url = models.CharField(max_length=500, blank=True, default='')
+    payment_proof_method = models.CharField(max_length=50, blank=True, default='')
+    payment_proof_reference = models.CharField(max_length=100, blank=True, default='')
+    payment_proof_status = models.CharField(max_length=20, choices=PaymentProofStatus.choices, blank=True, default='')
+    payment_verified_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                            related_name='payments_verified')
+    payment_verified_at = models.DateTimeField(null=True, blank=True)
 
     # Financial breakdown
     subtotal = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)

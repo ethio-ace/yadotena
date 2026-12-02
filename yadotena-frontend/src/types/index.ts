@@ -164,6 +164,11 @@ export interface Order {
   deliveryAddress?: string;
   /** How a delivery customer said they'll pay (a hint for staff, not money). */
   paymentPreference?: PaymentPreference | "";
+  /** Website delivery: transfer screenshot (staff-only URL) and its check. */
+  paymentProofUrl?: string | null;
+  paymentProofMethod?: string;
+  paymentProofReference?: string;
+  paymentProofStatus?: "" | "PENDING" | "APPROVED" | "REJECTED";
 
   /** Short daily ticket number ("#27"), restarts every cafe day. */
   dailyNumber?: number | null;

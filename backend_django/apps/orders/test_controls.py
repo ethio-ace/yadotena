@@ -347,15 +347,76 @@ class MultipleTicketsPerTableTests(ControlBase):
         self.assertEqual((self.table.status, self.table.current_order_id), ('AVAILABLE', None))
 
 
+import tempfile  # noqa: E402
+
+from django.test import override_settings  # noqa: E402
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix='hilif-test-media-'))
 class GuestDeliveryTests(ControlBase):
     def setUp(self):
         super().setUp()
         RestaurantSetting.objects.update_or_create(id=1, defaults={'delivery_enabled': True, 'delivery_fee': Decimal('80.00')})
 
-    def delivery(self, **extra):
+    def delivery(self, proof=True, **extra):
+        """A website delivery order: multipart with the transfer screenshot."""
+        import io
+        import json
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+        from apps.payments.models import PaymentMethod
+        PaymentMethod.objects.get_or_create(code='TELEBIRR', defaults={
+            'name': 'Telebirr', 'type': 'DIGITAL', 'account_number': '0911000000', 'account_name': 'Hilif'})
         payload = {'type': 'DELIVERY', 'customerName': 'Selam', 'customerPhone': '+251 911 22 33 44',
-                   'deliveryAddress': 'Bole, near Edna Mall, blue gate', 'paymentPreference': 'TRANSFER', **extra}
-        return self.place_order(as_user=None, **payload)
+                   'deliveryAddress': 'Bole, near Edna Mall, blue gate', 'paymentMethod': 'TELEBIRR',
+                   'items': [{'menuItemId': self.item.id, 'quantity': 1}], **extra}
+        body = {'order': json.dumps(payload)}
+        if proof:
+            buf = io.BytesIO()
+            Image.new('RGB', (4, 4), 'green').save(buf, 'PNG')
+            body['paymentProof'] = SimpleUploadedFile('receipt.png', buf.getvalue(), content_type='image/png')
+        saved = dict(self.client._credentials)
+        self.anon()
+        try:
+            return self.client.post(f'{API}/orders/', body, format='multipart')
+        finally:
+            self.client.credentials(**saved)
+
+    def test_delivery_needs_screenshot_and_account_and_is_always_prepaid(self):
+        res = self.delivery(proof=False)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('paymentProof', res.data)
+        res = self.delivery(paymentMethod='')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('paymentMethod', res.data)
+        res = self.delivery(paymentPreference='ON_DELIVERY')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['paymentProofStatus'], 'PENDING')
+        self.assertNotIn('paymentProofUrl', res.data)  # screenshot is staff-only
+        order = self.order(res.data['id'])
+        self.assertEqual(order.payment_preference, 'TRANSFER')
+        self.assertTrue(order.payment_proof_url.startswith('/media/payment_proofs/'))
+
+    def test_accepting_delivery_records_the_verified_payment(self):
+        oid = self.delivery().data['id']
+        self.login(self.waiter)
+        res = self.kitchen_act(oid, 'APPROVE')
+        self.assertEqual(res.status_code, 200, res.data)
+        order = self.order(oid)
+        self.assertEqual((order.status, order.payment_status, order.payment_proof_status),
+                         ('PENDING', 'PAID', 'APPROVED'))
+        self.assertEqual(order.payment_verified_by, self.waiter)
+        pay = order.payments.get()
+        self.assertEqual((pay.method, pay.amount, pay.recorded_by), ('TELEBIRR', order.total, self.waiter))
+        self.assertEqual(pay.receipt_url, order.payment_proof_url)
+
+    def test_rejecting_delivery_marks_payment_not_confirmed(self):
+        oid = self.delivery().data['id']
+        self.login(self.waiter)
+        self.kitchen_act(oid, 'REJECT')
+        order = self.order(oid)
+        self.assertEqual((order.status, order.payment_proof_status), ('CANCELLED', 'REJECTED'))
+        self.assertFalse(order.payments.exists())
 
     def test_guest_delivery_is_draft_with_fee_and_normalised_phone(self):
         res = self.delivery(tableId='t1')
@@ -371,6 +432,7 @@ class GuestDeliveryTests(ControlBase):
         approved = self.kitchen_act(order.id, 'APPROVE')
         self.assertEqual(approved.data['status'], 'PENDING')
         self.assertEqual(approved.data['customerPhone'], '0911223344')
+        self.assertTrue(approved.data['paymentProofUrl'].endswith('.png'))
 
     def test_guest_delivery_needs_contact_details(self):
         res = self.delivery(customerName='', customerPhone='12', deliveryAddress='')

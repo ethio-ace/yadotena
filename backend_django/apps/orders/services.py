@@ -603,8 +603,14 @@ def kitchen_action(order: Order, action: str, *, round_number: int = 0, item_ids
     if item_ids:
         items = items.filter(id__in=item_ids)
 
+    proof_pending = order.payment_proof_status == 'PENDING'
     if not _apply_item_transition(items, action, user=user, reason=reason):
         raise Conflict(f'No items in this round are eligible for {action}')
+
+    if proof_pending and action in ('APPROVE', 'REJECT'):
+        # Website delivery: accepting the order = confirming the transfer
+        # screenshot, which records the payment; rejecting = not received.
+        _decide_payment_proof(order, approved=action == 'APPROVE', user=user)
 
     if action == 'APPROVE' and order.created_by_id is None and getattr(user, 'is_authenticated', False):
         # A guest ticket belongs to the waiter who approved it.
@@ -619,6 +625,21 @@ def kitchen_action(order: Order, action: str, *, round_number: int = 0, item_ids
     _sync_table_for_order(order)
     _publish_order_updated(order)
     return order
+
+
+def _decide_payment_proof(order: Order, *, approved: bool, user=None) -> None:
+    order.payment_proof_status = 'APPROVED' if approved else 'REJECTED'
+    order.payment_verified_by = user if getattr(user, 'is_authenticated', False) else None
+    order.payment_verified_at = timezone.now()
+    order.save(update_fields=['payment_proof_status', 'payment_verified_by', 'payment_verified_at', 'updated_at'])
+    if approved and balance_due(order) > 0:
+        from apps.payments.services import record_payment
+        record_payment(order_id=order.pk, method=order.payment_proof_method or None,
+                       transaction_ref=order.payment_proof_reference or None,
+                       receipt_url=order.payment_proof_url or None,
+                       notes='Transfer screenshot checked when the order was accepted',
+                       recorded_by=user if getattr(user, 'is_authenticated', False) else None)
+        order.refresh_from_db()
 
 
 @transaction.atomic
